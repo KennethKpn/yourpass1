@@ -1,0 +1,31 @@
+services:
+  yourpass:
+    build:
+      context: .
+      target: development
+    env_file:
+      - .env.local
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/app
+      - yourpass_node_modules:/app/node_modules
+      - yourpass_next:/app/.next
+
+  yourpass-production:
+    profiles:
+      - production
+    build:
+      context: .
+      target: production
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:?Set NEXT_PUBLIC_SUPABASE_URL in .env.local}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:?Set NEXT_PUBLIC_SUPABASE_ANON_KEY in .env.local}
+    env_file:
+      - .env.local
+    ports:
+      - "3000:3000"
+
+volumes:
+  yourpass_node_modules:
+  yourpass_next:

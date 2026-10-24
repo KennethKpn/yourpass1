@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 200" width="100%" height="100%">
+  <defs>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&amp;display=swap');
+      .logo-text {
+        font-family: 'Dancing Script', 'Satisfy', 'Brush Script MT', cursive;
+        font-size: 110px;
+        font-weight: 700;
+        dominant-baseline: central;
+      }
+      .your-part {
+        fill: #FFFFFF;
+      }
+      .pass-part {
+        fill: #FF5A36;
+      }
+    </style>
+  </defs>
+  <rect width="500" height="200" rx="24" fill="#141416"/>
+  <text x="250" y="105" text-anchor="middle" class="logo-text">
+    <tspan class="your-part">Your</tspan><tspan class="pass-part">Pass</tspan>
+  </text>
+</svg>

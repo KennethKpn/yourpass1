@@ -1,0 +1,96 @@
+import { Cause } from "@/types/donations";
+
+const now = new Date().toISOString();
+
+export const fallbackCauses: Cause[] = [
+  {
+    id: "demo-1",
+    title: "Soutien médical pour Aïcha",
+    description:
+      "Aïcha, 8 ans, a besoin d'une intervention urgente. Votre don finance les soins et le transport vers le centre hospitalier.",
+    category: "person",
+    subcategory: "Aide médicale",
+    image: "/image video/welove.jpg",
+    goal_amount: 2500000,
+    raised_amount: 1875000,
+    contributor_count: 142,
+    status: "approved",
+    created_at: now,
+    updated_at: now,
+  },
+  {
+    id: "demo-2",
+    title: "Fournitures scolaires — quartier Ganhi",
+    description:
+      "Offrir des kits scolaires (cahiers, uniformes, sacs) à 120 enfants de familles en situation précaire à Cotonou.",
+    category: "person",
+    subcategory: "Aide scolaire",
+    image: "/image video/vodun.jpeg",
+    goal_amount: 800000,
+    raised_amount: 520000,
+    contributor_count: 89,
+    status: "approved",
+    created_at: now,
+    updated_at: now,
+  },
+  {
+    id: "demo-3",
+    title: "Concert solidaire — Musique pour tous",
+    description:
+      "Un concert caritatif à Porto-Novo au profit d'ateliers musicaux gratuits pour les jeunes des quartiers défavorisés.",
+    category: "charity_event",
+    subcategory: "Concert caritatif",
+    image: "/image video/eatdrink.jpeg",
+    goal_amount: 1500000,
+    raised_amount: 945000,
+    contributor_count: 203,
+    status: "approved",
+    created_at: now,
+    updated_at: now,
+  },
+  {
+    id: "demo-4",
+    title: "Collecte humanitaire — inondations",
+    description:
+      "Distribution de denrées, eau potable et couvertures aux familles touchées par les récentes inondations au sud du Bénin.",
+    category: "charity_event",
+    subcategory: "Collecte humanitaire",
+    image: "/image video/vodun1.jpeg",
+    goal_amount: 5000000,
+    raised_amount: 3200000,
+    contributor_count: 456,
+    status: "approved",
+    created_at: now,
+    updated_at: now,
+  },
+  {
+    id: "demo-5",
+    title: "Repas communautaires — Fête des mères",
+    description:
+      "Organisation de repas chauds et paniers alimentaires pour 80 mères célibataires en difficulté à Cotonou.",
+    category: "person",
+    subcategory: "Aide alimentaire",
+    image: "/image video/welove.jpg",
+    goal_amount: 600000,
+    raised_amount: 600000,
+    contributor_count: 178,
+    status: "approved",
+    created_at: now,
+    updated_at: now,
+  },
+  {
+    id: "demo-6",
+    title: "Levée de fonds — Centre jeunes Ouidah",
+    description:
+      "Rénovation d'un espace d'accueil et d'activités pour les adolescents : informatique, sport et accompagnement scolaire.",
+    category: "charity_event",
+    subcategory: "Levée de fonds",
+    image: "/image video/vodun.jpeg",
+    goal_amount: 3000000,
+    raised_amount: 410000,
+    contributor_count: 67,
+    status: "approved",
+    created_at: now,
+    updated_at: now,
+  },
+];

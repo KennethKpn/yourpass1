@@ -1,0 +1,298 @@
+YOURPASS 4.0
+GUIDE DE FONCTIONNEMENT ET RESTE A FAIRE
+Examen du code : 22 octobre 2026
+
+IMPORTANT
+Ce document decrit ce que le code du depot fait actuellement. Il ne confirme
+pas que les projets Supabase, FedaPay, Resend, Google OAuth ou Vercel sont
+configures correctement en ligne. Les valeurs de .env.local n'ont pas ete
+consultees. Ne jamais partager ni publier ces valeurs.
+
+1. A QUOI SERT L'APPLICATION
+
+YourPass est une billetterie web Next.js pour des evenements au Benin, avec :
+- un catalogue et des pages detail d'evenements ;
+- l'inscription et la connexion des utilisateurs ;
+- un espace organisateur pour creer et gerer des evenements ;
+- l'achat de billets avec redirection vers FedaPay ;
+- l'affichage des billets et leur verification par QR code ou code manuel ;
+- des collectes solidaires, des dons et une moderation admin ;
+- des pages FAQ, contact et informations legales.
+
+Technologies principales :
+- Next.js 15, React 18, TypeScript et Tailwind CSS ;
+- Supabase Auth, Postgres et Row Level Security (RLS) ;
+- FedaPay pour les paiements ;
+- Resend pour les emails si sa cle est configuree ;
+- html5-qrcode pour le scan par camera.
+
+2. FONCTIONNEMENT EXACT DES PARCOURS
+
+2.1 Visiteur et catalogue
+
+1. La page d'accueil affiche une recherche par ville, date et categorie, les
+   evenements mis en avant et des liens vers les pages thematiques.
+2. /events liste les evenements et propose des filtres.
+3. /events/[id] affiche la fiche d'un evenement.
+4. EventService lit les donnees dans la table Supabase "events".
+5. Si la lecture echoue ou ne renvoie rien, le service peut afficher
+   content/events/fallback-events.ts. Ces donnees servent a la demonstration ;
+   elles ne sont pas necessairement des evenements reels ni achetables.
+
+2.2 Compte, connexion et roles
+
+1. L'inscription est sur /auth/register. Elle demande prenom, nom, email,
+   mot de passe et propose les roles "user" ou "organizer".
+2. Supabase Auth cree l'identite. Le callback d'email revient sur
+   /auth/callback. Le contexte AuthProvider charge ou cree ensuite le profil
+   dans la table "profiles".
+3. La connexion email/mot de passe est sur /auth/login. Le code Google OAuth
+   est egalement branche dans les ecrans de connexion et d'inscription ; le
+   fournisseur et les URL de retour doivent etre autorises dans Supabase.
+4. La reinitialisation du mot de passe passe par Supabase Auth et
+   /auth/reset-password.
+5. Le role du profil dirige vers /dashboard, /dashboard/organizer ou
+   /dashboard/admin/causes.
+6. Le middleware redirige les visiteurs non connectes hors des chemins
+   dashboard/admin/organizer proteges. Les hooks d'acces controlent ensuite
+   les roles dans l'interface. Les API sensibles doivent aussi controler
+   l'identite et le role cote serveur.
+
+2.3 Publication et gestion d'evenements
+
+1. Un compte organizer ouvre /events/create.
+2. Le formulaire collecte titre, description, image, date, horaires, lieu,
+   prix, categorie et nombre de billets.
+3. EventService insere l'evenement dans Supabase avec organizer_id egal a
+   l'utilisateur connecte et remaining_tickets egal a total_tickets.
+4. L'organisateur peut ensuite gerer ses evenements depuis son dashboard.
+   La lecture et l'ecriture passent par le client Supabase et les politiques
+   RLS de la base.
+
+2.4 Achat de billet
+
+1. Le client ouvre /events/[id]/checkout, choisit le tarif et la quantite,
+   puis saisit ses coordonnees.
+2. L'interface envoie POST /api/checkout. Le controle serveur exige une
+   session connectee, relit le prix et le stock dans Supabase, puis demande
+   a FedaPay de creer une transaction en XOF.
+3. L'API renvoie une payment_url et le navigateur redirige le client vers
+   la page de paiement FedaPay.
+4. Le retour navigateur arrive sur /checkout/success. Cette page affiche un
+   message base sur les parametres de retour ; la confirmation de paiement
+   fiable doit venir du webhook serveur, pas de la seule page de retour.
+5. POST /api/webhooks/fedapay verifie la signature configuree, traite les
+   transactions approuvees/payees, cree les lignes de billets, diminue le
+   stock et, si Resend est configure, envoie un email.
+6. L'espace /dashboard/tickets lit les billets de l'utilisateur dans
+   Supabase. La page de billet affiche son QR/code.
+
+2.5 Controle d'entree
+
+1. L'organisateur ouvre /dashboard/organizer/verify.
+2. Il selectionne un evenement, scanne un QR avec la camera ou saisit un code.
+3. Le navigateur envoie POST /api/tickets/verify avec le code, l'evenement
+   choisi et markUsed=true.
+4. L'API exige une session organizer/admin, recherche le billet, verifie que
+   l'organisateur est proprietaire de l'evenement, controle le statut puis
+   marque le billet utilise.
+5. Un billet deja utilise, invalide ou d'un autre evenement est refuse.
+   L'interface conserve un historique local temporaire de verification.
+
+2.6 Causes et dons
+
+1. /dons affiche les causes approuvees depuis Supabase ; si la base est vide
+   ou inaccessible, des causes de demonstration de
+   content/donations/fallback-causes.ts peuvent etre affichees.
+2. Un utilisateur connecte propose une collecte via /dons/proposer.
+   POST /api/causes/propose enregistre la cause avec status="pending".
+3. L'admin consulte /dashboard/admin/causes. GET/PATCH /api/admin/causes
+   autorisent seulement un profil dont le role vaut "admin". L'admin peut
+   approuver, refuser ou fermer une cause.
+4. Le formulaire de don envoie POST /api/donations/checkout. Les dons
+   anonymes sont possibles ; le montant minimum affiche est 500 FCFA.
+5. L'API cree une transaction FedaPay et, pour une cause reelle, enregistre
+   un don "pending".
+6. Le retour arrive sur /dons/merci. Le webhook FedaPay marque le don
+   "completed", augmente les totaux de la cause et peut envoyer un email.
+7. Les causes "demo-..." n'ont pas de ligne reelle en base : elles servent
+   a la demonstration et ne mettent pas a jour les compteurs persistants.
+
+3. CONFIGURATION NECESSAIRE
+
+Variables lues par le code (definir dans l'environnement local et celui de
+production, sans mettre les valeurs dans Git) :
+
+- NEXT_PUBLIC_SUPABASE_URL : URL du projet Supabase.
+- NEXT_PUBLIC_SUPABASE_ANON_KEY : cle publique Supabase utilisee dans le
+  navigateur et pour les requetes avec session.
+- SUPABASE_URL : URL serveur alternative, utilisee par le client admin si
+  NEXT_PUBLIC_SUPABASE_URL n'est pas fourni.
+- SUPABASE_SERVICE_ROLE_KEY : cle privee serveur pour les operations webhook
+  et admin. Ne jamais l'exposer au navigateur.
+- FEDAPAY_SECRET_KEY : cle serveur FedaPay.
+- FEDAPAY_ENV : "sandbox" par defaut ; mettre "live" pour la production.
+- FEDAPAY_WEBHOOK_SECRET : secret exige pour accepter les notifications
+  FedaPay.
+- QR_SIGNING_SECRET : secret serveur exige pour generer les QR signes.
+- NEXT_PUBLIC_APP_URL ou CALLBACK_URL : URL publique de l'application,
+  utilisee pour construire les URL de retour FedaPay.
+- RESEND_API_KEY : facultative dans le code ; sans elle, les emails de billets
+  et de remerciement ne sont pas envoyes.
+
+Configuration a faire dans les consoles :
+- Supabase : Auth, URL de site, URL autorisees, email de confirmation/reset,
+  fournisseur Google si OAuth est utilise, tables et politiques RLS.
+- FedaPay : mode sandbox pour les essais, puis compte live et webhook
+  configure sur /api/webhooks/fedapay avec le secret correspondant.
+- Resend : domaine expediteur verifie avant l'envoi de vrais emails.
+- Vercel/production : toutes les variables serveur et publiques necessaires,
+  puis URL de production et URL de webhook coherentes.
+
+Base de donnees :
+- supabase/init-full-database.sql contient les tables principales, les
+  politiques initiales et des donnees d'exemple.
+- supabase/donations-schema.sql contient une partie du schema dons ; il
+  recoupe le script complet. Ne pas executer les deux aveuglement.
+- supabase/security-rls-patch.sql propose des politiques supplementaires ;
+  verifier sa compatibilite avec la version Postgres et les politiques deja
+  presentes avant execution.
+- Apres initialisation, verifier dans Supabase les colonnes, contraintes,
+  politiques RLS et donnees avec un compte de chaque role.
+
+4. RESTE A FAIRE — PAR PRIORITE
+
+P0 — BLOQUANTS AVANT UNE MISE EN PRODUCTION
+
+1. Faire passer le controle TypeScript.
+   Commande de controle utilisee : npx tsc --noEmit.
+   Erreurs relevees :
+   - app/api/donations/checkout/route.ts : variable "supabase" declaree deux
+     fois ; renommer clairement le client session et le client admin.
+   - meme fichier : user_id peut etre null alors que le type accepte une
+     chaine ou undefined ; corriger le type/la valeur.
+   - app/api/webhooks/fedapay/route.ts : le type Error standard n'a pas de
+     propriete "code" ; corriger le journal d'erreur.
+
+2. Reparer le contrat checkout/base de donnees.
+   POST /api/checkout selectionne la colonne "status" de la table "events".
+   Le schema fourni dans init-full-database.sql ne declare pas cette colonne.
+   Ajouter et definir proprement cette colonne et son cycle de publication,
+   ou retirer le controle du code. Puis tester un paiement de bout en bout.
+
+3. Corriger les droits RLS avant d'ouvrir les inscriptions.
+   - La politique de mise a jour de "profiles" autorise un utilisateur a
+     modifier son propre profil sans isoler le champ role. Le role doit etre
+     attribue et modifiable uniquement par un processus serveur/admin fiable.
+   - Les politiques update/delete de "events" testent le role organizer/admin
+     mais pas la propriete organizer_id. Un organisateur ne doit modifier ou
+     supprimer que ses propres evenements ; l'admin peut garder un acces total.
+   - La politique de lecture des profils est tres large (using true). Limiter
+     l'acces aux donnees personnelles au proprietaire et aux usages admin.
+   - Examiner les scripts SQL et les executer sur une base de test avant la
+     production. Le correctif contient notamment "CREATE POLICY IF NOT EXISTS",
+     syntaxe a verifier/corriger pour PostgreSQL.
+
+P1 — INTEGRITE DES PAIEMENTS ET BILLETS
+
+4. Rendre le webhook idempotent. FedaPay peut renvoyer plusieurs fois une
+   notification : la meme transaction ne doit creer qu'un seul lot de billets,
+   diminuer le stock qu'une fois et incrementer les dons qu'une fois. Ajouter
+   une contrainte/cle d'idempotence en base et traiter atomiquement les mises
+   a jour.
+
+5. Corriger le QR envoye par email. Le webhook cree les billets avec des
+   codes, puis genere actuellement un autre code pour le QR de l'email.
+   L'email doit contenir le qr_payload du billet reel cree et celui-ci doit
+   apparaitre dans le compte.
+
+6. Ne pas masquer les echecs du webhook. En cas d'echec d'insertion, de mise a
+   jour du stock ou d'envoi necessaire, definir une strategie de retry et
+   retourner un statut HTTP coherent. Actuellement l'exception interne est
+   journalisee puis le webhook peut quand meme repondre 200.
+
+7. Fiabiliser le stock. La verification du stock et sa diminution sont
+   separees ; deux achats simultanes peuvent depasser le stock. Faire une
+   reservation atomique avec expiration/liberation si le paiement echoue.
+   Valider cote serveur une quantite entiere, positive et plafonnee.
+
+8. Verifier le paiement cote serveur avant d'afficher "Paiement reussi".
+   La page de retour navigateur ne constitue pas une preuve de paiement.
+   Gerer explicitement refus, annulation, attente et confirmation webhook.
+
+P1 — ROLE, SCAN ET DONNEES REELLES
+
+9. Corriger l'autorisation de la camera. next.config.js envoie
+   Permissions-Policy camera=(), alors que le scanner utilise html5-qrcode.
+   Autoriser la camera pour le site et tester sur mobile en HTTPS ; garder la
+   saisie manuelle comme solution de secours.
+
+10. Remplacer les donnees de demonstration avant la vente reelle.
+    Les evenements de secours sont dates de 2024 et les seeds SQL de 2025,
+    alors que la page d'accueil propose des evenements 2026. Les evenements de
+    secours peuvent etre visibles sans exister en base, donc non achetables.
+    Charger les evenements reels dans Supabase et controler dates, prix,
+    capacites, images, organisateurs et etat de publication.
+
+11. Finaliser les cas d'echec don/paiement. Valider montant fini et positif,
+    cause approuvee, email et donnees serveur ; gerer les paiements annules,
+    echoues ou repetes. Les compteurs de cause et le statut du don doivent etre
+    coherents meme si une ecriture base echoue.
+
+12. Definir le processus d'admission des organisateurs. L'inscription permet
+    de choisir "organizer" directement ; decider si cette activation doit
+    demander une validation admin et l'appliquer cote serveur/RLS.
+
+P2 — QUALITE ET EXPLOITATION
+
+13. Ajouter des tests automatises pour les roles, checkout, webhook (signature,
+    doublons, echec), stock, dons et validation QR. Le package.json n'a pas de
+    commande "test" et aucun test applicatif n'a ete trouve dans app/ ou
+    components/.
+
+14. Corriger le contrat de reponse de verification : quand markUsed=true, le
+    billet passe a "used", mais la reponse de premier niveau annonce encore
+    status="valid". Aligner API, types et interface.
+
+15. Verifier les parcours mobile, accessibilite, erreurs de formulaire,
+    emails, confirmation de compte, reinitialisation du mot de passe et pages
+    legales. Mettre a jour politique de remboursement, contact et mentions
+    selon l'activite reelle.
+
+16. Revoir vercel.json : le rewrite /api/verify/:id ne correspond pas aux
+    routes presentes (la verification utilise /api/tickets/verify). Supprimer
+    ou remplacer le rewrite selon le chemin voulu.
+
+5. ORDRE CONSEILLE POUR FINIR
+
+Etape 1 : corriger les trois erreurs TypeScript, puis lancer npx tsc --noEmit.
+Etape 2 : choisir un schema unique, corriger les colonnes et politiques RLS,
+          puis tester les roles dans un projet Supabase de test.
+Etape 3 : corriger l'idempotence et les erreurs du webhook, les QR envoyes,
+          la reservation de stock et l'etat de retour de paiement.
+Etape 4 : configurer les comptes sandbox, le webhook, l'email et OAuth ; faire
+          des paiements de test pour billets et dons.
+Etape 5 : remplacer les donnees fictives et tester les parcours complets sur
+          ordinateur et mobile, notamment le scan de QR en HTTPS.
+Etape 6 : executer la verification de production, deployer, puis refaire un
+          achat test reel de faible montant et verifier remboursement/support.
+
+6. COMMANDES DE TRAVAIL
+
+Installer les dependances :
+  npm install
+
+Demarrer le mode developpement :
+  npm run dev
+  Ouvrir ensuite http://localhost:3000
+
+Controle TypeScript :
+  npx tsc --noEmit
+
+Verifier le build de production apres correction des erreurs TypeScript :
+  npm run build
+
+Le serveur de demonstration ouvert pendant l'examen est a l'adresse :
+  http://127.0.0.1:3000
+
+FIN DU DOCUMENT
